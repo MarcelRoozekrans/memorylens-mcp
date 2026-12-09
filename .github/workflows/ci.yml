@@ -89,33 +89,31 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
           global-json-file: ./global.json
 
-      - name: Restore tools
-        run: dotnet tool restore
-
-      - name: Run GitVersion
-        id: gitversion
+      # release-please owns the version. CI builds as the manifest version plus a
+      # -ci.<run number> prerelease suffix, so the build never claims the MSBuild
+      # default 1.0.0 and is never mistaken for a release.
+      - name: Compute the CI version
+        id: ver
         run: |
-          VERSION=$(dotnet gitversion /showvariable SemVer)
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Package version: $VERSION"
+          base=$(jq -r '."."' .release-please-manifest.json)
+          echo "version=${base}-ci.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "Package version: ${base}-ci.${GITHUB_RUN_NUMBER}"
 
       - name: Restore
         run: dotnet restore
 
       - name: Build
-        run: dotnet build --no-restore -c Release -p:Version=${{ steps.gitversion.outputs.version }}
+        run: dotnet build --no-restore -c Release -p:Version=${{ steps.ver.outputs.version }}
 
       - name: Pack
         run: |
-          dotnet pack src/MemoryLens.Mcp/MemoryLens.Mcp.csproj --no-build -c Release -p:PackageVersion=${{ steps.gitversion.outputs.version }} -o ./artifacts
+          dotnet pack src/MemoryLens.Mcp/MemoryLens.Mcp.csproj --no-build -c Release -p:PackageVersion=${{ steps.ver.outputs.version }} -o ./artifacts
 
       # Guards #168 on every PR, not just in the nightly E2E. Asserts against the
       # built .nupkg rather than the source file: the source is a committed
@@ -125,7 +123,7 @@ jobs:
       - name: Assert the packed server.json is present and stamped
         run: |
           set -euo pipefail
-          VERSION='${{ steps.gitversion.outputs.version }}'
+          VERSION='${{ steps.ver.outputs.version }}'
           cd ./artifacts
           # Fresh extract dir: unzip -o over a stale one would leave a previous
           # run's server.json behind and pass a package that no longer has it.
@@ -150,8 +148,8 @@ jobs:
       # off a release-please tag.
       #
       # This step used to push every main commit, and it was silently lossy.
-      # GitVersion.yml labels main `alpha`, but it uses the GitVersion 5 spelling
-      # `mode:` where v6 reads `deployment-mode:`, so the label never applied and
+      # The old version source labelled main `alpha` with a config key it did not
+      # read, so the label never applied and
       # main produced plain stable versions instead of prereleases. Every commit
       # between two releases therefore computed the SAME version, and
       # `--skip-duplicate` turned the second and all later pushes into a no-op that

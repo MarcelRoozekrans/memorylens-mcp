@@ -42,11 +42,10 @@ dotnet test --no-build -c Release --coverage --coverage-output-format cobertura 
 The Linux leg then runs the external `ci-baseline` coverage gate on `TestResults/*.cobertura.xml`;
 the commands above do not reproduce it.
 
-CI job `build` in `ci.yml` packs with a GitVersion version and asserts the stamp:
+CI job `build` in `ci.yml` packs with the manifest version plus a ci suffix and asserts the stamp:
 
 ```bash
-dotnet tool restore
-VERSION=$(dotnet gitversion /showvariable SemVer)
+VERSION="$(jq -r '."."' .release-please-manifest.json)-ci.1"
 dotnet restore
 dotnet build --no-restore -c Release -p:Version=$VERSION
 rm -rf artifacts
@@ -97,7 +96,7 @@ dotnet test -c Release --project tests/MemoryLens.Mcp.Tests -f net11.0 --filter-
 - `Directory.Build.props` adds the analyzers to every project and turns on NuGetAudit at level
   `moderate`. Only the test project has an `.editorconfig` that switches off Meziantou rules.
 - NuGet publishing happens only in the `publish` job of `release-please.yml`; `ci.yml` never pushes.
-- `GitVersion.yml` must use the v6 key `deployment-mode`; the old `mode:` is silently ignored.
+- The version comes from `.release-please-manifest.json`; CI appends `-ci.<run number>`.
 
 <!-- org-core:start sha256=08a88996bc9165f888fc0260607cfd0670cae128c323e16707c6b452ee66222d (generated from docker-nuc scripts/agents-md/org-core-personal.md; do not edit here) -->
 ## Org rules
